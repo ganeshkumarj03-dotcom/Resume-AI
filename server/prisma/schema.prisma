@@ -1,0 +1,120 @@
+// Prisma schema for Rate My Resume AI
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ===== Enums =====
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum FileType {
+  PDF
+  DOCX
+}
+
+// ===== Models =====
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  googleId     String?  @unique
+  avatar       String?
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  resumes      Resume[]
+  analyses     Analysis[]
+  chatMessages ChatMessage[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Resume {
+  id        String   @id @default(cuid())
+  userId    String
+  fileName  String
+  fileUrl   String
+  fileType  FileType
+  fileSize  Int
+  rawText   String?  @db.Text
+  sections  Json?
+  createdAt DateTime @default(now())
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analyses Analysis[]
+
+  @@index([userId])
+  @@map("resumes")
+}
+
+model Analysis {
+  id               String   @id @default(cuid())
+  resumeId         String
+  userId           String
+  jobDescription   String?  @db.Text
+
+  // Scores (0-100)
+  overallScore     Float
+  atsScore         Float
+  grammarScore     Float
+  technicalScore   Float
+  structureScore   Float
+  designScore      Float
+  jobMatchScore    Float?
+
+  // Detected issues (stored as JSON arrays)
+  missingKeywords  Json?    // string[]
+  missingSkills    Json?    // string[]
+  weakVerbs        Json?    // { original, suggestion, context }[]
+  formattingIssues Json?    // { type, description, severity }[]
+  grammarMistakes  Json?    // { original, correction, explanation }[]
+
+  // Rewrites
+  rewrittenSummary String?  @db.Text
+  rewrittenProjects Json?   // { original, improved }[]
+  rewrittenExp     Json?    // { original, improved, role }[]
+  achievements     Json?    // string[]
+
+  // Recruiter feedback
+  recruiterFeedback Json?   // { overallImpression, strengths, weaknesses, hiringRecommendation, detailedFeedback }
+  strengths        Json?    // string[]
+  weaknesses       Json?    // string[]
+  recommendation   String?
+
+  createdAt        DateTime @default(now())
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([resumeId])
+  @@map("analyses")
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String   // 'user' | 'assistant'
+  content   String   @db.Text
+  resumeId  String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("chat_messages")
+}
